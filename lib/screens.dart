@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'logic.dart';
 import 'main.dart';
 
@@ -9,6 +10,32 @@ String rupees(int n) {
       .replaceAllMapped(RegExp(r'\B(?=(\d\d)+$)'), (_) => ',');
   return '₹$head,${s.substring(s.length - 3)}';
 }
+
+class Panel extends StatelessWidget {
+  const Panel({super.key, required this.child, this.color});
+  final Widget child;
+  final Color? color;
+  @override
+  Widget build(BuildContext context) => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: color ?? Theme.of(context).colorScheme.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(24),
+        ),
+        child: child,
+      );
+}
+
+Widget stat(BuildContext context, String value, String label) => Expanded(
+      child: Panel(
+        child: Column(children: [
+          FittedBox(child: Text(value, style: Theme.of(context).textTheme.titleLarge
+              ?.copyWith(fontWeight: FontWeight.w700))),
+          Text(label),
+        ]),
+      ),
+    );
 
 class Setup extends StatefulWidget {
   const Setup({super.key, required this.onStart});
@@ -40,10 +67,18 @@ class _SetupState extends State<Setup> {
     return Scaffold(
       body: SafeArea(
         child: ListView(padding: const EdgeInsets.all(24), children: [
-          Text('Start your gullak', style: text.headlineLarge),
-          const SizedBox(height: 8),
-          const Text('Keep the money in your own piggy bank or account. '
-              'This app only keeps count.'),
+          Panel(
+            color: ink,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Icon(Icons.savings, color: marigold, size: 48),
+              const SizedBox(height: 16),
+              Text('Start your gullak',
+                  style: text.headlineMedium?.copyWith(color: Colors.white, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 8),
+              const Text('Keep the money in your own piggy bank or account. This app only keeps count.',
+                  style: TextStyle(color: Colors.white70)),
+            ]),
+          ),
           const SizedBox(height: 24),
           Wrap(spacing: 8, children: [
             for (final d in [30, 100, 365])
@@ -68,7 +103,11 @@ class _SetupState extends State<Setup> {
                 onChanged: (_) => setState(() {}),
                 decoration: const InputDecoration(labelText: 'Rupees per day (up to 10000)')),
           const SizedBox(height: 32),
-          if (valid) Text('You will save ${rupees(c.goal)}', style: text.titleLarge),
+          if (valid)
+            Panel(child: Column(children: [
+              const Text('You will save'),
+              Text(rupees(c.goal), style: text.displaySmall?.copyWith(fontWeight: FontWeight.w800)),
+            ])),
           const SizedBox(height: 16),
           FilledButton(
               onPressed: valid ? () => widget.onStart(c) : null,
@@ -92,6 +131,7 @@ class _HomeState extends State<Home> {
   Challenge get c => widget.c;
 
   void toggle(int day) {
+    HapticFeedback.mediumImpact();
     c.done.contains(day) ? c.done.remove(day) : c.done.add(day);
     widget.onChange(c);
   }
@@ -114,18 +154,21 @@ class _HomeState extends State<Home> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Sikka Streak'), actions: [
-          IconButton(onPressed: stop, tooltip: 'End challenge',
-              icon: const Icon(Icons.flag_outlined)),
-        ]),
-        body: [today, calendar, badges][tab](),
+        appBar: AppBar(title: Text(['Sikka Streak', 'Calendar', 'Badges', 'Settings'][tab],
+            style: const TextStyle(fontWeight: FontWeight.w800))),
+        body: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 200),
+          child: KeyedSubtree(key: ValueKey(tab),
+              child: [today, calendar, badges, settings][tab]()),
+        ),
         bottomNavigationBar: NavigationBar(
           selectedIndex: tab,
           onDestinationSelected: (i) => setState(() => tab = i),
           destinations: const [
-            NavigationDestination(icon: Icon(Icons.savings_outlined), label: 'Today'),
-            NavigationDestination(icon: Icon(Icons.calendar_month_outlined), label: 'Calendar'),
-            NavigationDestination(icon: Icon(Icons.military_tech_outlined), label: 'Badges'),
+            NavigationDestination(icon: Icon(Icons.savings_outlined), selectedIcon: Icon(Icons.savings), label: 'Today'),
+            NavigationDestination(icon: Icon(Icons.calendar_month_outlined), selectedIcon: Icon(Icons.calendar_month), label: 'Calendar'),
+            NavigationDestination(icon: Icon(Icons.military_tech_outlined), selectedIcon: Icon(Icons.military_tech), label: 'Badges'),
+            NavigationDestination(icon: Icon(Icons.settings_outlined), selectedIcon: Icon(Icons.settings), label: 'Settings'),
           ],
         ),
       );
@@ -136,39 +179,52 @@ class _HomeState extends State<Home> {
     final active = day >= 1 && day <= c.days;
     final done = c.done.contains(day);
     final text = Theme.of(context).textTheme;
-    return ListView(padding: const EdgeInsets.all(24), children: [
-      Text(active ? 'Day $day of ${c.days}'
-          : day < 1 ? 'Check your phone date' : 'Challenge finished',
-          textAlign: TextAlign.center, style: text.titleMedium),
-      const SizedBox(height: 24),
-      // The coin: tap to record today's saving.
-      Center(
-        child: Material(
-          color: done ? marigold : Theme.of(context).colorScheme.surfaceContainerHighest,
-          shape: const CircleBorder(side: BorderSide(color: marigold, width: 8)),
-          child: InkWell(
-            customBorder: const CircleBorder(),
-            onTap: active ? () => toggle(day) : null,
-            child: SizedBox.square(
-              dimension: 240,
-              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                Text(active ? rupees(c.amount(day)) : rupees(c.saved),
-                    style: text.displayMedium?.copyWith(
-                        fontWeight: FontWeight.w800, color: done ? Colors.black : null)),
-                Text(!active ? 'recorded' : done ? 'Saved. Tap to undo' : 'Tap when saved',
-                    style: TextStyle(color: done ? Colors.black : null)),
-              ]),
+    final streak = c.streak(now);
+    const white = TextStyle(color: Colors.white70);
+    return ListView(padding: const EdgeInsets.all(20), children: [
+      Panel(
+        color: ink,
+        child: Column(children: [
+          Text(active ? 'Day $day of ${c.days}'
+              : day < 1 ? 'Check your phone date' : 'Challenge finished', style: white),
+          const SizedBox(height: 20),
+          Stack(alignment: Alignment.center, children: [
+            SizedBox.square(dimension: 244, child: CircularProgressIndicator(
+                value: c.saved / c.goal, strokeWidth: 8, color: marigold,
+                backgroundColor: Colors.white12)),
+            Material(
+              color: done ? marigold : Colors.white10,
+              shape: const CircleBorder(),
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: active ? () => toggle(day) : null,
+                child: SizedBox.square(
+                  dimension: 212,
+                  child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    Text(rupees(active ? c.amount(day) : c.saved),
+                        style: text.displayMedium?.copyWith(
+                            fontWeight: FontWeight.w800, color: done ? ink : Colors.white)),
+                    Text(!active ? 'recorded' : done ? 'Saved. Tap to undo' : 'Tap when saved',
+                        style: TextStyle(color: done ? ink : Colors.white70)),
+                  ]),
+                ),
+              ),
             ),
-          ),
-        ),
+          ]),
+          const SizedBox(height: 20),
+          Text('${rupees(c.saved)} of ${rupees(c.goal)} (self-reported)', style: white),
+        ]),
       ),
-      const SizedBox(height: 32),
-      LinearProgressIndicator(value: c.saved / c.goal, minHeight: 10),
-      const SizedBox(height: 8),
-      Text('${rupees(c.saved)} of ${rupees(c.goal)} (self-reported)'),
+      const SizedBox(height: 12),
+      Row(children: [
+        stat(context, '${streak.current}', 'Streak'),
+        const SizedBox(width: 12),
+        stat(context, '${streak.best}', 'Best'),
+        const SizedBox(width: 12),
+        stat(context, '${c.done.length}', 'Days saved'),
+      ]),
       const SizedBox(height: 16),
-      Text('Streak: ${c.streak(now).current} days', style: text.titleLarge),
-      const Text('One missed day each month is forgiven.'),
+      const Text('One missed day each month is forgiven.', textAlign: TextAlign.center),
     ]);
   }
 
@@ -229,4 +285,21 @@ class _HomeState extends State<Home> {
         ),
     ]);
   }
+
+  Widget settings() => ListView(padding: const EdgeInsets.all(20), children: [
+        const Panel(child: Text('Your records stay on this phone. Sikka Streak '
+            'never collects or moves money. Uninstalling the app erases them.')),
+        const SizedBox(height: 12),
+        ListTile(
+          leading: const Icon(Icons.flag_outlined),
+          title: const Text('End challenge'),
+          subtitle: const Text('Erases this history and starts over'),
+          onTap: stop,
+        ),
+        const AboutListTile(
+          icon: Icon(Icons.info_outline),
+          applicationName: 'Sikka Streak',
+          applicationVersion: '1.0.0',
+        ),
+      ]);
 }

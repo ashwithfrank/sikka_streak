@@ -12,10 +12,24 @@ Future<void> main() async {
   runApp(App(await SharedPreferences.getInstance()));
 }
 
-ThemeData _theme(Brightness b) => ThemeData(
-      colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF5B45A8), brightness: b),
-    );
+const ink = Color(0xFF2A1F4E);
+
+ThemeData _theme(Brightness b) {
+  final scheme = ColorScheme.fromSeed(seedColor: const Color(0xFF5B45A8), brightness: b);
+  return ThemeData(
+    colorScheme: scheme,
+    appBarTheme: const AppBarTheme(centerTitle: false, scrolledUnderElevation: 0),
+    navigationBarTheme: NavigationBarThemeData(
+        height: 72, indicatorColor: marigold.withOpacity(.3)),
+    filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+            minimumSize: const Size.fromHeight(56),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)))),
+    inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(16))),
+  );
+}
 
 class App extends StatefulWidget {
   const App(this.prefs, {super.key});
@@ -32,7 +46,13 @@ class _AppState extends State<App> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     final raw = widget.prefs.getString(_key);
-    if (raw != null) c = Challenge.fromJson(jsonDecode(raw));
+    if (raw != null) {
+      try {
+        c = Challenge.fromJson(jsonDecode(raw));
+      } catch (_) {
+        widget.prefs.remove(_key); // unreadable data: start fresh
+      }
+    }
   }
 
   @override
